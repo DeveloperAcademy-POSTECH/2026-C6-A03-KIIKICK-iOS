@@ -13,6 +13,8 @@ final class AppRouter {
     
     enum AppFlow {
         case splash
+        case offline
+        case forceUpdate
         case auth
         case onboarding
         case main
@@ -59,6 +61,20 @@ final class AppRouter {
 }
 
 extension AppRouter {
+    /// SplashView가 떠 있는 동안: 버전 체크 → (강제 업데이트/오프라인이 아니면) 재인증 → 분기.
+    /// 오프라인 화면의 "다시 확인" 버튼도 이 함수를 그대로 다시 호출한다.
+    func startLaunchSequence() async {
+        switch await AppVersionGate.check() {
+        case .forceUpdateRequired:
+            flow = .forceUpdate
+        case .offline:
+            flow = .offline
+        case .ok:
+            let isLoggedIn = await UserSession.reauthenticateIfNeeded()
+            finishSplash(isLoggedIn: isLoggedIn)
+        }
+    }
+
     func finishSplash(isLoggedIn: Bool) {
         if !isLoggedIn {
             flow = .auth

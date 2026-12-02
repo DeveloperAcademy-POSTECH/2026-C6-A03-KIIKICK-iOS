@@ -15,6 +15,10 @@ struct RootView: View {
             switch router.flow {
             case .splash:
                 SplashView()
+            case .offline:
+                OfflineView()
+            case .forceUpdate:
+                ForceUpdateView()
             case .auth:
                 StartView()
             case .onboarding:
@@ -30,11 +34,10 @@ struct RootView: View {
         .dismissKeyboardOnTap()
         .onAppear {
             Task {
-                // sleep(1)
+                // 이슈 #112: 재인증 전에 먼저 강제 업데이트 여부를 확인한다.
                 // 이슈 #63: accessToken이 만료됐으면 refreshToken으로 재인증한다 —
                 // 실패(refreshToken도 무효)하면 세션이 지워진 채로 false가 돌아온다.
-                let isLoggedIn = await UserSession.reauthenticateIfNeeded()
-                router.finishSplash(isLoggedIn: isLoggedIn)
+                await router.startLaunchSequence()
             }
         }
     }

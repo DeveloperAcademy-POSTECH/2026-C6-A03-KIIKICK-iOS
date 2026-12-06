@@ -17,7 +17,7 @@ import SwiftData
 
 struct HomeView: View {
     @Environment(AppRouter.self) private var router
-    @Environment(SessionManager.self) private var sessionManager
+    @Environment(WatchSessionManager.self) private var sessionManager
     @Query(sort: \WorkoutRecord.date, order: .reverse) private var records: [WorkoutRecord]
     @Query(sort: \CachedAnalysisMatch.savedAt, order: .reverse) private var cachedMatches: [CachedAnalysisMatch]
 
@@ -28,7 +28,6 @@ struct HomeView: View {
 
     @State private var remoteMatches: [HomeSyncedMatch]?
     @State private var isSyncing = false
-    @State private var didAuthenticate = false
 
     private var localGroups: [[WorkoutRecord]] {
         WorkoutMatchGrouping.groups(from: records)
@@ -180,8 +179,6 @@ struct HomeView: View {
             }
             .background(Color.gray950)
             .navigationDestination(isPresented: $isSelectingField) {
-                // FieldListView(운동장 선택/등록) → ReadyForMatchView("경기 준비" 확인) →
-                // "준비하기" 눌렀을 때만 여기가 호출된다.
                 FieldListView(onFieldPrepared: { field in
                     preparedField = field
                     isSelectingField = false
@@ -194,24 +191,12 @@ struct HomeView: View {
             .onChange(of: sessionManager.isMatchInProgress) { _, isInProgress in
                 if isInProgress {
                     preparedField = nil
-                    // 경기가 시작되면 "준비됨" 표시만 꺼서, 다음 경기 전까지는 워치가
-                    // 다시 대기 화면(Default 상태)을 보여주게 한다. sessionManager의
-                    // Field 참조는 그대로 둔다 — 쿼터들이 경기 진행 중에 도착한다.
                     sessionManager.clearPreparedFieldDisplay()
                 }
             }
             headerBar
         }
         .task {
-            // 이슈 #63: 홈 화면 진입도 재인증 트리거다 — accessToken이 앱이 떠 있는 동안
-            // 만료됐으면 여기서 refreshToken으로 재인증한다. refreshToken도 무효면
-            // 로그인 화면으로 돌려보낸다.
-            guard await UserSession.reauthenticateIfNeeded() else {
-                router.didLogOut()
-                return
-            }
-            didAuthenticate = true
-            try? await UserSession.refreshProfile()
             await synchronizeMatches()
         }
         .onAppear {
@@ -223,7 +208,7 @@ struct HomeView: View {
     }
 
     private func synchronizeMatches() async {
-        guard didAuthenticate, !isSyncing, UserSession.token != nil else { return }
+        guard !isSyncing, UserSession.token != nil else { return }
         isSyncing = true
         defer { isSyncing = false }
         do {
@@ -255,16 +240,13 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 12)
-            
+
             // 이슈 #42 "Remind" 댓글 — 안 읽은 알림이 있으면 벨 아이콘이 바뀐다.
             // sessionManager.notifications가 공용 저장소라서 목업 경기 생성이 끝나면
             // 바로 반영된다. 분석/댓글 셀 진입 시 로컬 읽음
             // 상태를 갱신한다. 서버 읽음 상태 동기화·영속화는 별도 작업이다.
             Button { router.showNotifications(in: .home) } label: {
                 if hasUnreadNotifications {
-                    // ic_bell_new는 민트색 점이 박힌 2톤 에셋이라(ic_goal/ic_assist와 같은
-                    // 패턴) .renderingMode(.original)로 카탈로그의 template 설정을 덮어써야
-                    // 점 색이 산다.
                     Image("ic_bell_new")
                         .renderingMode(.original)
                         .resizable()

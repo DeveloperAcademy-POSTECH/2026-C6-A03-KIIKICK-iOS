@@ -1,5 +1,5 @@
 //
-//  SessionManager.swift
+//  WatchSessionManager.swift
 //  KIIKICK
 //
 //  Created by Seungjun Lee on 10/27/26.
@@ -10,9 +10,9 @@ import SwiftData
 import WatchConnectivity
 
 @Observable
-final class SessionManager: NSObject {
+final class WatchSessionManager: NSObject {
     
-    static let shared = SessionManager()
+    static let shared = WatchSessionManager()
     
     var isReachable: Bool = false
     var isMatchInProgress: Bool = false
@@ -153,7 +153,7 @@ final class SessionManager: NSObject {
     }
 }
 
-extension SessionManager: WCSessionDelegate {
+extension WatchSessionManager: WCSessionDelegate {
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: (any Error)?) {
         DispatchQueue.main.async { self.isReachable = session.isReachable }
         #if os(iOS)

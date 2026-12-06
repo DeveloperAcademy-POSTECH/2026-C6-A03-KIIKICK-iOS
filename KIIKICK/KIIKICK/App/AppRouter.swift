@@ -70,8 +70,7 @@ extension AppRouter {
         case .offline:
             flow = .offline
         case .ok:
-            let isLoggedIn = await UserSession.reauthenticateIfNeeded()
-            finishSplash(isLoggedIn: isLoggedIn)
+            finishSplash(isLoggedIn: UserSession.isLoggedIn)
         }
     }
 

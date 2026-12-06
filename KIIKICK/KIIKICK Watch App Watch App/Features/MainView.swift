@@ -34,7 +34,7 @@ struct MainView: View {
                 // preparedFieldName == nil) "경기 시작" 버튼 대신 대기 화면을 보여준다.
                 // 경기가 끝나고 돌아왔을 때도 다음 경기가 준비되기 전까진 이 Default
                 // 상태 그대로다(HomeView가 경기 시작 시점에 이미 비워서 보내준다).
-                if SessionManager.shared.preparedFieldName != nil {
+                if WatchSessionManager.shared.preparedFieldName != nil {
                     StartView() { step = .countDown }
                 } else {
                     WaitingForMatchView()
@@ -45,7 +45,7 @@ struct MainView: View {
                         forceEndBaseline = Date().timeIntervalSince1970
                         await workoutManager.startMatch()
                         workoutManager.beginQuarter()
-                        SessionManager.shared.updateMatchStatus(isInProgress: true)
+                        WatchSessionManager.shared.updateMatchStatus(isInProgress: true)
                         step = .playing
                     }
                 }
@@ -67,7 +67,7 @@ struct MainView: View {
                     )
                     modelContext.insert(record)
                     try? modelContext.save()
-                    SessionManager.shared.send(payload: payload, recordID: record.id)
+                    WatchSessionManager.shared.send(payload: payload, recordID: record.id)
                     lastQuarter = record
                     step = .interval
                 }
@@ -85,7 +85,7 @@ struct MainView: View {
                         finishGame: {
                             Task {
                                 await workoutManager.finishMatch()
-                                SessionManager.shared.updateMatchStatus(isInProgress: false)
+                                WatchSessionManager.shared.updateMatchStatus(isInProgress: false)
                                 step = .end
                             }
                         }
@@ -101,7 +101,7 @@ struct MainView: View {
         }
         .transition(.slide)
         .animation(.easeInOut, value: step)
-        .onChange(of: SessionManager.shared.forceEndRequestedAt) { _, newValue in
+        .onChange(of: WatchSessionManager.shared.forceEndRequestedAt) { _, newValue in
             handleForceEnd(requestedAt: newValue)
         }
     }
@@ -126,7 +126,7 @@ struct MainView: View {
             )
             modelContext.insert(record)
             try? modelContext.save()
-            SessionManager.shared.send(payload: payload, recordID: record.id)
+            WatchSessionManager.shared.send(payload: payload, recordID: record.id)
         case .interval:
             break
         case .start, .countDown, .end:
@@ -135,7 +135,7 @@ struct MainView: View {
 
         Task {
             await workoutManager.finishMatch()
-            SessionManager.shared.updateMatchStatus(isInProgress: false)
+            WatchSessionManager.shared.updateMatchStatus(isInProgress: false)
             quarterNumber = 1
             pendingGoalCount = 0
             pendingAssistCount = 0

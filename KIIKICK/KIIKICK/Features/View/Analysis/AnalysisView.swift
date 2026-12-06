@@ -156,10 +156,6 @@ struct AnalysisView: View {
 
     private func loadRemoteEntries() async {
         guard !isLoadingRemote else { return }
-        guard await UserSession.reauthenticateIfNeeded() else {
-            router.didLogOut()
-            return
-        }
         let userID = UserSession.userId
         loadedUserID = userID
         isLoadingRemote = true
@@ -203,11 +199,6 @@ struct AnalysisView: View {
         defer { isDeleting = false }
 
         if UserSession.token != nil {
-            guard await UserSession.reauthenticateIfNeeded() else {
-                router.didLogOut()
-                return
-            }
-
             let matchID = entry.records.first?.matchId ?? entry.id
             do {
                 let detail: Envelope<MatchResponse> = try await NetworkService.provider.request(

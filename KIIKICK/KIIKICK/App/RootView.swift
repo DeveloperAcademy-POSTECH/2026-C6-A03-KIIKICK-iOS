@@ -27,16 +27,16 @@ struct RootView: View {
                 }
             case .main:
                 MainView()
-                    .environment(SessionManager.shared)
+                    .environment(WatchSessionManager.shared)
             }
         }
         .animation(.default, value: router.flow)
         .dismissKeyboardOnTap()
         .onAppear {
             Task {
-                // 이슈 #112: 재인증 전에 먼저 강제 업데이트 여부를 확인한다.
-                // 이슈 #63: accessToken이 만료됐으면 refreshToken으로 재인증한다 —
-                // 실패(refreshToken도 무효)하면 세션이 지워진 채로 false가 돌아온다.
+                // 이슈 #112: 강제 업데이트/오프라인 여부를 먼저 확인한 뒤 로그인 상태로 분기한다.
+                // 실제 토큰 재인증은 더 이상 여기서 하지 않는다 — InterceptingProvider가
+                // 요청마다 만료를 감지해 자동으로 갱신한다(이슈 #101).
                 await router.startLaunchSequence()
             }
         }

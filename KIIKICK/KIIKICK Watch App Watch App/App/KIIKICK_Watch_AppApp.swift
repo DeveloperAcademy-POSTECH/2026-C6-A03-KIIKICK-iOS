@@ -13,13 +13,13 @@ struct KIIKICK_Watch_App_Watch_AppApp: App {
 
     init() {
         modelContainer = try! ModelContainer(for: QuarterRecord.self)
-        SessionManager.shared.modelContext = modelContainer.mainContext
+        WatchSessionManager.shared.modelContext = modelContainer.mainContext
     }
 
     var body: some Scene {
         WindowGroup {
             MainView()
-                .environment(SessionManager.shared)
+                .environment(WatchSessionManager.shared)
         }
         .modelContainer(modelContainer)
     }

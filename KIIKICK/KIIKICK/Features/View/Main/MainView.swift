@@ -10,23 +10,22 @@ import SwiftData
 
 struct MainView: View {
     @Environment(AppRouter.self) private var router
-    @Environment(SessionManager.self) private var sessionManager
+    @Environment(WatchSessionManager.self) private var watchSessionManager
+    @Environment(NetworkSessionEventManager.self) private var networkManger
     
     var body: some View {
         @Bindable var router = router
-        @Bindable var sessionManager = sessionManager
+        @Bindable var watchSessionManager = watchSessionManager
+        @Bindable var networkManager = networkManger
         
         TabView(selection: $router.selection) {
             NavigationStack(path: router.path(for: .home)) {
                 HomeView()
                     .navigationDestination(for: AppRouter.NotificationRoute.self) { _ in
-                        NotificationListView(notifications: $sessionManager.notifications)
+                        NotificationListView(notifications: $watchSessionManager.notifications)
                     }
                     .modifier(AnalysisRouteDestinations(tab: .home))
             }
-            // 이슈 #42: Figma "overall" 프레임부터는 이 탭이 집 아이콘이 아니라
-            // "OVR" 글자 탭으로 바뀌었다. DESIGN-GAP: 실제 탭바 아이콘 에셋을 받지
-            // 못해 SF Symbol(스파크라인 모양)로 대체했다.
             .tabItem { Label("OVR", systemImage: "chart.line.uptrend.xyaxis") }
             .tag(AppRouter.AppTab.home)
             
@@ -63,11 +62,4 @@ struct MainView: View {
         .toolbarBackground(Color.gray900, for: .tabBar)
         .toolbarColorScheme(.dark, for: .tabBar)
     }
-}
-
-#Preview {
-    MainView()
-        .environment(AppRouter())
-        .environment(SessionManager.shared)
-        .modelContainer(for: [WorkoutRecord.self, Field.self], inMemory: true)
 }

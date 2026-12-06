@@ -143,10 +143,6 @@ struct AnalysisView: View {
 
     private func loadRemoteEntries() async {
         guard !isLoadingRemote else { return }
-        guard await UserSession.reauthenticateIfNeeded() else {
-            router.didLogOut()
-            return
-        }
         let userID = UserSession.userId
         loadedUserID = userID
         isLoadingRemote = true

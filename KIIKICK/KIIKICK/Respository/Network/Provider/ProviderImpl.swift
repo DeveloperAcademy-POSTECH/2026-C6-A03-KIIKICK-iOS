@@ -81,7 +81,6 @@ final class ProviderImpl: Provider {
         if (200...299).contains(response.statusCode) {
             print("[API] ← \(method) \(path) HTTP \(response.statusCode)")
         } else {
-            // details나 메시지 형식이 달라도 진단 코드는 읽는다. 본문·쿼리·헤더는 기록하지 않는다.
             let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             let code = (body?["error"] as? [String: Any])?["code"] as? String ?? "UNKNOWN"
             let requestID = (body?["meta"] as? [String: Any])?["requestId"] as? String ?? "UNKNOWN"
@@ -156,17 +155,10 @@ final class ProviderImpl: Provider {
     }()
 }
 
-/// 공통 오류 응답은 {"error": {"message": ...}, "meta": {...}} 형태로 message가
-/// error 아래 중첩돼 있다(common.md). 과거엔 message가 최상위에 있다고 잘못 가정해서
-/// 디코딩이 항상 실패하고 원문 JSON이 그대로 에러 메시지로 쓰였다.
 private struct ServerErrorBody: Decodable {
     struct ErrorDetail: Decodable {
         let message: String
-        /// 필드별 검증 실패 상세(예: 422). 값이 평범한 문자열 맵이 아니면(중첩 객체 등)
-        /// 디코딩이 그냥 nil이 되고 message만 쓰인다 — 그래도 괜찮다, 완전히 실패하면
-        /// ProviderImpl.validate가 원본 JSON 문자열로 폴백한다.
         let details: [String: String]?
-
         var fullMessage: String {
             guard let details, !details.isEmpty else { return message }
             let detailText = details.map { "\($0.key): \($0.value)" }.joined(separator: ", ")

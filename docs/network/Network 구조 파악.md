@@ -43,7 +43,8 @@ ReqRes --> Res
 flowchart LR
 
 subgraph Core
-  U[UserSession] --> |양방향 의존| bH
+  U[UserSession]
+  bH[bearerHeaders]
 end
 
 subgraph Features
@@ -58,7 +59,9 @@ subgraph Network
   V -->|request with: Endpoint| P[Provider]
   PI[ProviderImpl] -->|Implements| P
   PI -->|실행 시점엔 이미 완성된 값| E
+  U --> |양방향 의존| API
 end
+
 ```
 
 
@@ -86,3 +89,14 @@ end
 
 - `adapt()` : API 호출 전, 요청을 확인하고 작업을 수행하는 함수
 - `retry()` : API 호출 후, 결과가 Error인 경우, Error를 보고 다시 호출할지 정하는 함수
+
+
+
+&nbsp;
+
+# 개선중
+
+
+
+1. UserSession에서 Network를 부르는 함수들을 제거를 통해 양방향 의존을 제거
+2. 

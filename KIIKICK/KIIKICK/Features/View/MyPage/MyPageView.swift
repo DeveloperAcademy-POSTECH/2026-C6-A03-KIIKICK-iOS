@@ -109,7 +109,6 @@ struct MyPageView: View {
     private func loadProfile() async {
         guard let ownerId = UserSession.userId, UserSession.token != nil else { return }
         do {
-            try await UserSession.refreshProfile()
         } catch {
             guard !Task.isCancelled, UserSession.userId == ownerId else { return }
             profileError = error.localizedDescription

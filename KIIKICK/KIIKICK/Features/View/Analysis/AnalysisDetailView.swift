@@ -18,6 +18,7 @@ import SwiftUI
 import SwiftData
 
 struct AnalysisDetailView: View {
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     let entry: AnalysisEntry
     let friendNickname: String?
@@ -91,8 +92,16 @@ struct AnalysisDetailView: View {
         // DESIGN-GAP: 친구 상세 헤더는 기존 제목 영역에 닉네임·날짜를 함께 표시한다.
         .navigationTitle(friendNickname.map { "\($0) · \(entry.detail.title)" } ?? entry.detail.title)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.backward")
+                        .foregroundStyle(.white)
+                }
+                .accessibilityLabel("뒤로 가기")
+            }
             if friendNickname == nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(action: { pushedShare = true }) {

@@ -14,7 +14,7 @@ protocol Requestable {
     var queryParameters: Encodable? { get }
     var bodyParameters: Encodable? { get }
     var multipartBody: MultipartFormData? { get }
-    var headers: [String: String]? { get }
+    var headers: [String: String]? { get set }
     var sampleData: Data? { get }
 }
 

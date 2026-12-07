@@ -164,14 +164,16 @@ struct AnalysisView: View {
             guard let userID else { return }
             let localIDs = Set(WorkoutMatchGrouping.groups(from: records).compactMap { $0.first?.matchId })
             let cachedIDs = Set(cachedMatches.filter { $0.ownerID == userID }.map(\.matchID))
-            let loaded = try await OwnMatchAnalysisLoader.load(excluding: localIDs.union(cachedIDs))
-            guard UserSession.userId == userID else { return }
-            for snapshot in loaded {
-                let cached = try CachedAnalysisMatch(matchID: snapshot.result.match.id,
-                    ownerID: userID, snapshot: snapshot)
+            _ = try await OwnMatchAnalysisLoader.load(excluding: localIDs.union(cachedIDs), includePoints: false) { snapshot in
+                // 경기 하나가 끝날 때마다 바로 저장한다 — 나머지 경기 조회 중 취소되거나
+                // 실패해도 이미 처리한 만큼은 남아서, 다음 진입 때 전체를 다시 받지 않는다.
+                guard UserSession.userId == userID,
+                      let cached = try? CachedAnalysisMatch(matchID: snapshot.result.match.id,
+                        ownerID: userID, snapshot: snapshot) else { return }
                 modelContext.insert(cached)
+                try? modelContext.save()
             }
-            try modelContext.save()
+            guard UserSession.userId == userID else { return }
             syncToLatestMonthIfNeeded()
         } catch {
             // 로컬 기록은 계속 표시하고, 다음 진입 때 다시 조회한다.

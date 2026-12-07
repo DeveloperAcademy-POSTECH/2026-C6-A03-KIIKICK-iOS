@@ -20,7 +20,7 @@ import SwiftData
 struct AnalysisDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
-    let entry: AnalysisEntry
+    @State private var entry: AnalysisEntry
     let friendNickname: String?
     let friendUserID: UUID?
     let friendMatchID: UUID?
@@ -43,7 +43,7 @@ struct AnalysisDetailView: View {
         friendUserID: UUID? = nil,
         showComments: Bool = false
     ) {
-        self.entry = entry
+        _entry = State(initialValue: entry)
         self.friendNickname = friendNickname
         self.friendUserID = friendUserID
         friendMatchID = matchID
@@ -154,6 +154,31 @@ struct AnalysisDetailView: View {
         .task(id: currentQuarter?.id) {
             guard let model = ensureCurrentFriendHeatmapModel() else { return }
             await model.loadIfNeeded()
+        }
+        .task {
+            await loadPointsIfNeeded()
+        }
+    }
+
+    /// 목록에 뜰 때는 GPS 포인트를 안 받아왔으니(AnalysisView.loadRemoteEntries), 내 경기
+    /// 디테일에 실제로 들어왔을 때만 그 경기 쿼터들의 포인트를 받아 캐시에 채워 넣는다.
+    /// 로컬 기록(entry.records가 있는 경기)은 포인트가 이미 있으니 대상이 아니다.
+    private func loadPointsIfNeeded() async {
+        guard friendNickname == nil, entry.records.isEmpty,
+              entry.detail.quarters.contains(where: { $0.points.isEmpty }) else { return }
+        let targetID = entry.id
+        guard let cached = try? modelContext.fetch(
+            FetchDescriptor<CachedAnalysisMatch>(predicate: #Predicate { $0.matchID == targetID })
+        ).first else { return }
+        do {
+            let points = try await OwnMatchAnalysisLoader.fetchPoints(quarterIDs: entry.detail.quarters.map(\.id))
+            cached.updatingPoints(points)
+            try modelContext.save()
+            if let refreshed = cached.entry {
+                entry = refreshed
+            }
+        } catch {
+            // 실패해도 이미 보여준 디테일(포인트 없는 상태)은 그대로 유지하고, 다음 진입 때 다시 시도한다.
         }
     }
 

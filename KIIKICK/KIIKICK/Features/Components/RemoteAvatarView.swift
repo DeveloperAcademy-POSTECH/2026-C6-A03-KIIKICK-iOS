@@ -28,9 +28,7 @@ struct RemoteAvatarView: View {
         }
         .task(id: urlString) {
             image = nil
-            guard let url = resolvedURL else {
-                return
-            }
+            guard let url = resolvedURL else { return }
 
             do {
                 let loadedImage = try await UserAvatarImageStore.shared.load(

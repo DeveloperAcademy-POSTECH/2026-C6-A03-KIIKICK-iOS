@@ -23,4 +23,14 @@ final class CachedAnalysisMatch {
         decodedEntry = OwnMatchAnalysisLoader.entry(from: snapshot)
         return decodedEntry
     }
+
+    /// 목록 진입 시 생략했던 쿼터별 GPS 포인트를 디테일 화면에서 받아온 뒤 채워 넣는다.
+    /// `entry`가 다시 디코딩되도록 캐시를 지운다.
+    func updatingPoints(_ points: [UUID: [TrackPointResponse]]) {
+        guard let snapshot = try? JSONDecoder().decode(OwnMatchAnalysisSnapshot.self, from: snapshotData) else { return }
+        let updated = OwnMatchAnalysisSnapshot(result: snapshot.result, quarters: snapshot.quarters, pointsByQuarter: points)
+        guard let data = try? JSONEncoder().encode(updated) else { return }
+        snapshotData = data
+        decodedEntry = nil
+    }
 }

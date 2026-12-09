@@ -9,5 +9,5 @@
 import Foundation
 
 enum NetworkService {
-    static var provider: Provider = ProviderImpl()
+    static var provider = InterceptingProvider(provider: ProviderImpl(), interceptor: InterceptorImpl())
 }

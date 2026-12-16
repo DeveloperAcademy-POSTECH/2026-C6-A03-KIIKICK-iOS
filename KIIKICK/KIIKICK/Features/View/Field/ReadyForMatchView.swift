@@ -44,7 +44,7 @@ struct ReadyForMatchView: View {
 
     var body: some View {
         VStack(spacing: 28) {
-            FieldThumbnailView(coordinates: correctedCoordinates)
+            FieldThumbnailView(coordinates: correctedCoordinates, field: field)
                 .padding(.horizontal, 24)
 
             Text("\(field.name)에서의\n경기를 준비할까요?")
@@ -65,11 +65,6 @@ struct ReadyForMatchView: View {
         .background(Color.gray950)
         .navigationTitle("경기 준비")
         .navigationBarTitleDisplayMode(.inline)
-        // FieldListView가 자기 화면에서 .navigationBarHidden(true)로 네비게이션 바를
-        // 숨기고 커스텀 헤더를 직접 그리는데, 이 "숨김" 상태가 SwiftUI에서 같은
-        // NavigationStack의 다음 화면까지 새어 들어오는 경우가 있다 — 그 상태로
-        // 여기로 넘어오면 시스템 바 레이아웃이 제대로 안 잡혀서 뒤로가기/말줄임 버튼이
-        // 겹쳐 보였다. 명시적으로 false를 줘서 이 화면은 항상 정상적으로 보이게 한다.
         .navigationBarHidden(false)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {

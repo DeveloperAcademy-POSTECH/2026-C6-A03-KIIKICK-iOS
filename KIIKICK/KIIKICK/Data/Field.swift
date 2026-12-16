@@ -58,6 +58,9 @@ final class Field {
     var rawCornerB: FieldCorner?
     var rawCornerC: FieldCorner?
     var rawCornerD: FieldCorner?
+    /// FieldThumbnailView가 렌더링한 지도 스냅샷 캐시. cornerA~D가 바뀌면(VenueStore.apply)
+    /// nil로 무효화되어 다음 진입 때 다시 렌더링된다.
+    @Attribute(.externalStorage) var thumbnailData: Data?
 
     init(
         name: String,

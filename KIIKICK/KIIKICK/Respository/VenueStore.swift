@@ -199,6 +199,8 @@ enum VenueStore {
 
     private static func apply(_ venue: VenueResponse, to field: Field) throws {
         guard let corners = venue.correctedCorners else { throw NetworkError.decodeError }
+        let cornersChanged = field.cornerA != corners[0] || field.cornerB != corners[1]
+            || field.cornerC != corners[2] || field.cornerD != corners[3]
         field.name = venue.name
         field.serverID = venue.id
         field.address = venue.address
@@ -213,5 +215,9 @@ enum VenueStore {
         field.rawCornerD = venue.rawCornerD
         field.isArchived = false
         field.createIdempotencyKey = nil
+        // 좌표가 실제로 바뀐 경우에만 캐시된 지도 스냅샷을 무효화한다(FieldThumbnailView).
+        if cornersChanged {
+            field.thumbnailData = nil
+        }
     }
 }

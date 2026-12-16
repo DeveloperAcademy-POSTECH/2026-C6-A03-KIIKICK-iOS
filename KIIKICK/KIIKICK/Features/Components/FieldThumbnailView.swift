@@ -2,19 +2,18 @@
 //  FieldThumbnailView.swift
 //  KIIKICK
 //
-//  네 꼭짓점이 모두 보이는 영역을 지도 스냅샷(NaverMapSnapshotter)으로 렌더링하고 그 위에
-//  운동장 경계선을 겹쳐 그린다. "selected field" 카드(Figma node 563:5728 "newfield_03",
-//  241:1779/544:4049 "ready")에서 공통으로 쓴다 — Figma 목업 자체는 범용 축구장
-//  일러스트를 썼지만(정적 목업이라 실제 지오데이터를 못 담음), 실제 등록된 좌표로 렌더링한
-//  실사 스냅샷이 사용자에게 더 유용해서 FieldNamingView가 먼저 쓰던 방식을 공용으로 뺐다.
-//
 
 import CoreLocation
+import SwiftData
 import SwiftUI
 
 struct FieldThumbnailView: View {
     let coordinates: [CLLocationCoordinate2D]
+    /// 저장된 경기장이면 넘겨서 스냅샷을 캐싱한다. 아직 저장 전(FieldNamingView)이면
+    /// nil로 둬서 매번 새로 렌더링한다 — 어차피 최초 1회뿐이라 캐싱 대상이 아니다.
+    var field: Field? = nil
 
+    @Environment(\.modelContext) private var modelContext
     @State private var snapshotImage: UIImage?
 
     private static let size = CGSize(width: 354, height: 138)
@@ -37,7 +36,16 @@ struct FieldThumbnailView: View {
         // .padding(24)
         .background(Color.gray900, in: RoundedRectangle(cornerRadius: 12))
         .task(id: coordinates) {
-            snapshotImage = await NaverMapSnapshotter.renderSnapshot(for: coordinates, size: Self.size)
+            if let cachedData = field?.thumbnailData, let cachedImage = UIImage(data: cachedData) {
+                snapshotImage = cachedImage
+                return
+            }
+            guard let rendered = await NaverMapSnapshotter.renderSnapshot(for: coordinates, size: Self.size) else { return }
+            snapshotImage = rendered
+            if let field {
+                field.thumbnailData = rendered.pngData()
+                try? modelContext.save()
+            }
         }
     }
 }

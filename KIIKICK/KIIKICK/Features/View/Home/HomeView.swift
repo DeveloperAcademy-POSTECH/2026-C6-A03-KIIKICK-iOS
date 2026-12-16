@@ -2,15 +2,6 @@
 //  HomeView.swift
 //  KIIKICK
 //
-//  이슈 #42: Figma "overall" 프레임 계열 기준으로 다시 구성했다. 구성: 상단 바(로고 +
-//  새 경기 + 알림) → 상태 배너(MatchStatusHeaderView) → Overall 점수/통계
-//  (OverallSummaryView) → 기록이 있을 때만 PerformanceTrendsView.
-//
-//  DESIGN-GAP: 탭바 아이콘(ic_ovr류)을 받지 못해 SF Symbol로 대체했다 — MainView.swift
-//  주석 참고.
-//
-//  저장된 WorkoutRecord의 속도 샘플로 누적 OVR을 계산한다.
-//
 
 import SwiftUI
 import SwiftData
@@ -32,10 +23,7 @@ struct HomeView: View {
     private var localGroups: [[WorkoutRecord]] {
         WorkoutMatchGrouping.groups(from: records)
     }
-
-    /// Analysis 탭에서 이미 캐시해 둔 서버 경기(CachedAnalysisMatch) — 로컬에 없는, 현재
-    /// 계정 소유분만 쓴다. remoteMatches와 같은 서버 출처를 공유하므로 Ovr에 중복으로
-    /// 집계되지 않도록 additionalRemoteMatches에서 이 매치들은 제외한다.
+    
     private var ownCachedMatches: [CachedAnalysisMatch] {
         let localIDs = Set(localGroups.compactMap { $0.first?.matchId })
         return cachedMatches.filter { $0.ownerID == loadedUserID && !localIDs.contains($0.matchID) }
@@ -47,8 +35,6 @@ struct HomeView: View {
         }
     }
 
-    /// 로컬에 있는 경기는 로컬 값을 사용하고, 캐시된 경기도 아닌 다른 기기 경기만 서버
-    /// 값으로 보탠다.
     private var additionalRemoteMatches: [HomeSyncedMatch] {
         let localIDs = Set(localGroups.compactMap { $0.first?.matchId })
         let cachedIDs = Set(ownCachedMatches.map(\.matchID))
@@ -74,8 +60,6 @@ struct HomeView: View {
         if sessionManager.isMatchInProgress {
             return .inProgress
         }
-        // 경기가 막 끝났을 때도 더 이상 배너를 안 띄운다 — 목업 경기 생성 이벤트는
-        // 알림으로 간다. 바로 다음 상태로 넘어간다.
         if let preparedField {
             return .prepared(fieldName: preparedField.name)
         }
@@ -182,9 +166,6 @@ struct HomeView: View {
                 FieldListView(onFieldPrepared: { field in
                     preparedField = field
                     isSelectingField = false
-                    // 워치에 경기가 준비됐다고 알린다 — StartView가 대기 화면 대신
-                    // "경기 시작" 버튼을 보여주게 된다. sessionManager가 Field 참조도
-                    // 들고 있다가(이슈 #66) 경기 종료 후 생성되는 기록의 Field로 사용한다.
                     sessionManager.updateMatchPrepared(field: field)
                 })
             }
@@ -195,9 +176,6 @@ struct HomeView: View {
                 }
             }
             headerBar
-        }
-        .task {
-            await synchronizeMatches()
         }
         .onAppear {
             Task { await synchronizeMatches() }
@@ -240,11 +218,7 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 12)
-
-            // 이슈 #42 "Remind" 댓글 — 안 읽은 알림이 있으면 벨 아이콘이 바뀐다.
-            // sessionManager.notifications가 공용 저장소라서 목업 경기 생성이 끝나면
-            // 바로 반영된다. 분석/댓글 셀 진입 시 로컬 읽음
-            // 상태를 갱신한다. 서버 읽음 상태 동기화·영속화는 별도 작업이다.
+            
             Button { router.showNotifications(in: .home) } label: {
                 if hasUnreadNotifications {
                     Image("ic_bell_new")

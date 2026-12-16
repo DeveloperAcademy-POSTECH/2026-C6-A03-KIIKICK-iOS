@@ -256,14 +256,6 @@ private struct AnalysisTabContent: View {
                     heatmapCarousel(quarter, friendHeatmapModel: friendHeatmapModel)
                 }
 
-                if isOwner {
-                    Text("히트맵과 포지션이 정확한지 확인해주세요")
-                        .font(.caption1M)
-                        .foregroundStyle(.gray500)
-                        .frame(maxWidth: .infinity, alignment: .center)
-
-                }
-                
                 Divider()
 
                 // node 742:11966 — "내 플레이 공유하기" 버튼이 있던 자리에 이제 "Key Stats"

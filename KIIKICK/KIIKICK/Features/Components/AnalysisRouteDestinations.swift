@@ -8,8 +8,6 @@ struct AnalysisRouteDestinations: ViewModifier {
             switch route {
             case .ready(let entry):
                 ReadyForDetailView(entry: entry, navigationTab: tab)
-            case .analyzing(let entry):
-                AnalyzingView(entry: entry, navigationTab: tab)
             case .detail(let entry, let showComments):
                 AnalysisDetailView(entry: entry, showComments: showComments)
             }

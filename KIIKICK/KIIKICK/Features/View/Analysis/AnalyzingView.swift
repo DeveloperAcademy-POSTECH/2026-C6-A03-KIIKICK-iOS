@@ -6,22 +6,24 @@
 //  "JSON 파일 재생은 Lottie로 재생" 요구사항대로 LottieView(Components/LottieView.swift)
 //  + KIIKICK Global/Animations/analyzing.json을 쓴다.
 //
-//  분석 플로우: ReadyForDetailView → 여기 → AnalysisDetailView. 실제 분석 API가 없어서
-//  "API 응답을 기다리는 중"을 Task.sleep으로 흉내 낸다. 분석 준비에서 로컬에 저장한
-//  포지션/공격 방향이 포함된 entry를 분석 상세에 그대로 전달한다.
-//
-//  분석이 끝나면 진입한 탭의 스택에서 ready+analyzing 두 단계를 지우고
-//  detail만 새로 쌓는다 — 그래야 AnalysisDetailView에서 뒤로 갔을 때 이 로딩 화면이나
-//  ReadyForDetailView로 돌아가지 않고 분석 목록 또는 알림 목록으로 돌아간다.
+//  이슈 #107: "분석 보기"를 누르면 Figma에 없는 버튼 로딩 상태 없이 곧바로 이 화면이 떠야
+//  한다. 네비게이션 스택에 push하는 대신 ReadyForDetailView가 .fullScreenCover로 띄운다 —
+//  push 방식은 끝날 때 "ready+analyzing 두 단계를 detail로 교체"하는 NavigationPath
+//  조작이 필요했는데, 그 과정에서 화면이 한 번 더 그려지는 문제가 있었다. 뜨는 즉시
+//  운동장 업로드·workout-submissions 제출(WorkoutSubmissionService)을 수행하고, 끝나면
+//  스스로 닫히면서 결과(onFinished)를 ReadyForDetailView에 돌려준다 — 이후 네비게이션
+//  처리(성공 시 detail로 교체, 실패 시 에러 알림)는 거기서 한다.
 //
 
 import SwiftUI
+import SwiftData
 
 struct AnalyzingView: View {
-    @Environment(AppRouter.self) private var router
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
 
     let entry: AnalysisEntry
-    var navigationTab: AppRouter.AppTab = .analysis
+    var onFinished: (Result<AnalysisEntry, Error>) -> Void
 
     var body: some View {
         VStack(spacing: 32) {
@@ -37,17 +39,16 @@ struct AnalyzingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.gray950)
-        .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .tabBar)
         .task {
-            let expectedPathCount = router.paths[navigationTab]?.count
             do {
-                try await Task.sleep(for: .seconds(1.5))
-                try Task.checkCancellation()
-                guard let expectedPathCount else { return }
-                router.finishAnalysis(entry, in: navigationTab, expectedPathCount: expectedPathCount)
+                try await WorkoutSubmissionService.submit(records: entry.records, modelContext: modelContext)
+                for record in entry.records { record.hasViewedAnalysis = true }
+                try modelContext.save()
+                dismiss()
+                onFinished(.success(entry))
             } catch {
-                // 화면이 사라지면 다른 탭이나 이전 스택으로 이동하지 않는다.
+                dismiss()
+                onFinished(.failure(error))
             }
         }
     }
@@ -55,9 +56,6 @@ struct AnalyzingView: View {
 
 #if DEBUG
 #Preview {
-    NavigationStack {
-        AnalyzingView(entry: .previewSample)
-    }
-    .environment(AppRouter())
+    AnalyzingView(entry: .previewSample) { _ in }
 }
 #endif

@@ -9,7 +9,8 @@
 //  DESIGN-GAP: 탭바 아이콘(ic_ovr류)을 받지 못해 SF Symbol로 대체했다 — MainView.swift
 //  주석 참고.
 //
-//  저장된 WorkoutRecord의 속도 샘플로 누적 OVR을 계산한다.
+//  로컬 WorkoutRecord의 속도 샘플과, 서버에서 받아 SwiftData에 저장해 둔 쿼터 집계
+//  (CachedQuarterSummary)로 누적 OVR을 계산한다(이슈 #128).
 //
 
 import SwiftUI
@@ -18,56 +19,34 @@ import SwiftData
 struct HomeView: View {
     @Environment(AppRouter.self) private var router
     @Environment(WatchSessionManager.self) private var sessionManager
+    @Environment(\.modelContext) private var modelContext
     @Query(sort: \WorkoutRecord.date, order: .reverse) private var records: [WorkoutRecord]
-    @Query(sort: \CachedAnalysisMatch.savedAt, order: .reverse) private var cachedMatches: [CachedAnalysisMatch]
+    @Query(sort: \CachedQuarterSummary.date, order: .reverse) private var quarterSummaries: [CachedQuarterSummary]
 
     @State private var preparedField: Field?
     @State private var isSelectingField = false
     @State private var selectedMetric: PerformanceMetric = .overall
     @State private var loadedUserID: UUID? = UserSession.userId
-
-    @State private var remoteMatches: [HomeSyncedMatch]?
     @State private var isSyncing = false
 
     private var localGroups: [[WorkoutRecord]] {
         WorkoutMatchGrouping.groups(from: records)
     }
 
-    /// Analysis 탭에서 이미 캐시해 둔 서버 경기(CachedAnalysisMatch) — 로컬에 없는, 현재
-    /// 계정 소유분만 쓴다. remoteMatches와 같은 서버 출처를 공유하므로 Ovr에 중복으로
-    /// 집계되지 않도록 additionalRemoteMatches에서 이 매치들은 제외한다.
-    private var ownCachedMatches: [CachedAnalysisMatch] {
+    /// 로컬 쿼터가 있는 경기는 로컬 값을 쓰고, 그 외 현재 계정 소유 경기만 저장해 둔
+    /// 서버 집계로 보탠다 — 같은 경기가 OVR에 두 번 들어가지 않게 한다.
+    private var remoteQuarters: [CachedQuarterSummary] {
         let localIDs = Set(localGroups.compactMap { $0.first?.matchId })
-        return cachedMatches.filter { $0.ownerID == loadedUserID && !localIDs.contains($0.matchID) }
-    }
-
-    private var cachedWorkouts: [OverallWorkout] {
-        ownCachedMatches.compactMap(\.entry).flatMap { entry in
-            entry.detail.quarters.compactMap { OverallWorkoutInput(quarter: $0)?.workout() }
-        }
-    }
-
-    /// 로컬에 있는 경기는 로컬 값을 사용하고, 캐시된 경기도 아닌 다른 기기 경기만 서버
-    /// 값으로 보탠다.
-    private var additionalRemoteMatches: [HomeSyncedMatch] {
-        let localIDs = Set(localGroups.compactMap { $0.first?.matchId })
-        let cachedIDs = Set(ownCachedMatches.map(\.matchID))
-        let excludedIDs = localIDs.union(cachedIDs)
-        return (remoteMatches ?? []).filter { $0.status == .completed && !excludedIDs.contains($0.id) }
+        return quarterSummaries.filter { $0.ownerID == loadedUserID && !localIDs.contains($0.matchID) }
     }
 
     private var overallHistory: OverallHistory {
         let local = records.compactMap { OverallWorkoutInput(record: $0).workout() }
-        let remote = additionalRemoteMatches.flatMap(\.workouts)
-        return OverallCalculator.history(from: local + cachedWorkouts + remote)
+        return OverallCalculator.history(from: local + remoteQuarters.map(\.workout))
     }
 
     private var matchCount: Int {
-        localGroups.count + ownCachedMatches.count + additionalRemoteMatches.count
-    }
-
-    private var overallStat: OverallStat {
-        OverallStat(score: overallHistory.current?.score, delta: overallHistory.delta)
+        localGroups.count + Set(remoteQuarters.map(\.matchID)).count
     }
     
     private var matchState: HomeMatchState {
@@ -90,26 +69,25 @@ struct HomeView: View {
     
     private var totalDistanceKm: Double {
         (records.reduce(0) { $0 + $1.totalDistance }
-            + cachedWorkouts.reduce(0) { $0 + $1.distanceMeters }
-            + additionalRemoteMatches.reduce(0) { $0 + $1.totalDistanceMeters }) / 1000
+            + remoteQuarters.reduce(0) { $0 + $1.distanceMeters }) / 1000
     }
 
     private var avgCalories: Int {
-        let remoteQuarters = additionalRemoteMatches.reduce(0) { $0 + $1.quarterCount }
-        let count = records.count + cachedWorkouts.count + remoteQuarters
+        let remote = remoteQuarters
+        let count = records.count + remote.count
         guard count > 0 else { return 0 }
         let total = records.reduce(0) { $0 + $1.totalCalories }
-            + cachedWorkouts.reduce(0) { $0 + $1.calories }
-            + additionalRemoteMatches.reduce(0) { $0 + $1.totalCalories }
+            + remote.reduce(0) { $0 + $1.calories }
         return Int(total / Double(count))
     }
 
     private var trendPoints: [PerformanceTrendPoint] {
-        overallHistory.workouts.enumerated().map { index, workout in
+        let history = overallHistory          // ← 한 번만 평가
+        return history.workouts.enumerated().map { index, workout in
             let value: Double
             switch selectedMetric {
-            case .overall: value = Double(overallHistory.cumulative[index].score)
-            case .speed: value = workout.peakSpeedKmh
+            case .overall: value = Double(history.cumulative[index].score)
+            case .speed:    value = workout.peakSpeedKmh
             case .distance: value = workout.distanceMeters / 1000
             case .calories: value = workout.calories
             }
@@ -126,8 +104,8 @@ struct HomeView: View {
         }
     }
 
-    private var trendAxisValues: [Double] {
-        let values = trendPoints.map(\.value)
+    private func trendAxisValues(from points: [PerformanceTrendPoint]) -> [Double] {
+        let values = points.map(\.value)
         guard let minimum = values.min(), let maximum = values.max() else { return [0, 1] }
         let range = maximum - minimum
         let lower = range > 0 ? minimum : minimum - max(1, abs(minimum) * 0.05)
@@ -140,7 +118,13 @@ struct HomeView: View {
     }
     
     var body: some View {
-        ZStack(alignment: .top) {
+        // overallHistory 한 번 = 서버 쿼터 집계 + OVR 누적 계산 한 번이다. 예전처럼
+        // overallStat / trendPoints / trendAxisValues / dateLabel이 각자 읽으면 같은
+        // 계산이 body 한 번에 네 번 넘게 돌았다(이슈 #128: 메인 스레드 2초 행).
+        let history = overallHistory
+        let points = trendPoints
+        
+        return ZStack(alignment: .top) {
             ScrollView {
                 VStack {
                     
@@ -157,7 +141,7 @@ struct HomeView: View {
                     .padding(.horizontal, 24)
                     
                     OverallSummaryView(
-                        stat: overallStat,
+                        stat: OverallStat(score: history.current?.score, delta: history.delta),
                         matchCount: matchCount,
                         totalDistanceKm: totalDistanceKm,
                         avgCalories: avgCalories
@@ -167,10 +151,10 @@ struct HomeView: View {
                     if matchCount > 0 {
                         PerformanceTrendsView(
                             selectedMetric: $selectedMetric,
-                            points: trendPoints,
+                            points: points,
                             unit: trendUnit,
-                            dateLabel: overallHistory.workouts.last?.date.formatted(date: .abbreviated, time: .omitted) ?? "",
-                            yAxisValues: trendAxisValues
+                            dateLabel: history.workouts.last?.date.formatted(date: .abbreviated, time: .omitted) ?? "",
+                            yAxisValues: trendAxisValues(from: points)
                         )
                         .padding(.horizontal, 24)
                     }
@@ -196,9 +180,6 @@ struct HomeView: View {
             }
             headerBar
         }
-        .task {
-            await synchronizeMatches()
-        }
         .onAppear {
             Task { await synchronizeMatches() }
         }
@@ -207,17 +188,25 @@ struct HomeView: View {
         }
     }
 
+    /// 서버 경기 집계를 SwiftData에 채워 넣는다. 이미 저장된 경기는 건너뛰므로
+    /// 두 번째 진입부터는 경기 목록 요청 한 번으로 끝난다(이슈 #128).
     private func synchronizeMatches() async {
-        guard !isSyncing, UserSession.token != nil else { return }
+        guard !isSyncing, UserSession.token != nil, let ownerID = UserSession.userId else { return }
         isSyncing = true
         defer { isSyncing = false }
+        // 로그인/계정 전환 직후 첫 진입에서 저장된 집계가 통째로 가려지지 않도록 맞춘다.
+        loadedUserID = ownerID
         do {
-            let ownerID = UserSession.userId
-            let result = try await HomeMatchSync.load()
+            let known = CachedQuarterSummaryStore.knownMatchIDs(ownerID: ownerID, in: modelContext)
+            let synced = try await HomeMatchSync.load(excluding: known)
             guard UserSession.userId == ownerID else { return }
-            remoteMatches = result
+            for match in synced {
+                CachedQuarterSummaryStore.save(
+                    matchID: match.id, ownerID: ownerID, quarters: match.quarters, in: modelContext
+                )
+            }
         } catch {
-            // 네트워크 오류 중에는 SwiftData의 기록을 그대로 보여준다.
+            // 네트워크 오류 중에는 저장해 둔 집계를 그대로 보여준다.
         }
     }
     

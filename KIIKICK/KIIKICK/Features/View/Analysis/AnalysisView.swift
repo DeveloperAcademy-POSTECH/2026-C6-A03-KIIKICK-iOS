@@ -172,6 +172,13 @@ struct AnalysisView: View {
                         ownerID: userID, snapshot: snapshot) else { return }
                 modelContext.insert(cached)
                 try? modelContext.save()
+                // 홈 통계는 GPS 포인트 없이도 계산할 수 있는 쿼터 집계를 따로 쓴다
+                // (이슈 #128) — 여기서 같이 저장해 두면 분석 탭을 먼저 연 경우에도
+                // 홈이 바로 채워지고, 홈 동기화가 같은 경기를 다시 받지 않는다.
+                CachedQuarterSummaryStore.save(
+                    matchID: snapshot.result.match.id, ownerID: userID,
+                    quarters: snapshot.quarters, in: modelContext
+                )
             }
             guard UserSession.userId == userID else { return }
             syncToLatestMonthIfNeeded()
@@ -228,6 +235,11 @@ struct AnalysisView: View {
 
         for cachedMatch in cachedMatches where cachedMatch.matchID == entry.id {
             modelContext.delete(cachedMatch)
+        }
+
+        if let ownerID = UserSession.userId {
+            let matchID = entry.records.first?.matchId ?? entry.id
+            CachedQuarterSummaryStore.delete(matchID: matchID, ownerID: ownerID, in: modelContext)
         }
 
         do {
